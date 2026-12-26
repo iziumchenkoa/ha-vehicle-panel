@@ -5,8 +5,9 @@ registries the frontend already has (``hass.devices``, ``hass.entities``), and r
 the settings kept in the config entry's options:
 
 - ``vehicle_panel/settings``: the vehicles picked in the setup, their lease contract, tank and optional devices,
-  the fuel prices and maintenance entities, the low range threshold and whether the vehicles' location is for
-  administrators only (every user: the panel is for everyone);
+  the fuel prices and maintenance entities, the low range threshold and whether the vehicles' location and
+  trips are for administrators only (every user: the panel is for everyone);
+- ``vehicle_panel/subscribe_settings``: the same, now and each time they change (every user);
 - ``vehicle_panel/update_settings``: the same, edited in the panel's Settings tab (administrators only).
 """
 
@@ -19,6 +20,7 @@ import voluptuous as vol
 from homeassistant.components import panel_custom, websocket_api
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import (
     CONF_DEVICE_ID,
@@ -27,6 +29,7 @@ from .const import (
     CONF_LOW_RANGE,
     CONF_MAINTENANCE_ENTITIES,
     CONF_PHONE_HEADER,
+    CONF_TRIPS_ADMINS_ONLY,
     CONF_VEHICLES,
     DEFAULT_LOW_RANGE,
     DOMAIN,
@@ -35,6 +38,7 @@ from .const import (
     PANEL_TITLES,
     PANEL_URL,
     PHONE_HEADERS,
+    SIGNAL_SETTINGS,
     VEHICLE_KEYS,
     VERSION,
 )
@@ -82,6 +86,7 @@ def settings(entry: ConfigEntry | None) -> dict[str, Any]:
         CONF_MAINTENANCE_ENTITIES: [e for e in options.get(CONF_MAINTENANCE_ENTITIES, []) if isinstance(e, str)],
         CONF_LOW_RANGE: low if isinstance(low, int) and low >= 0 else DEFAULT_LOW_RANGE,
         CONF_LOCATION_ADMINS_ONLY: options.get(CONF_LOCATION_ADMINS_ONLY) is True,
+        CONF_TRIPS_ADMINS_ONLY: options.get(CONF_TRIPS_ADMINS_ONLY) is True,
         CONF_PHONE_HEADER: header if (header := options.get(CONF_PHONE_HEADER)) in PHONE_HEADERS else PHONE_HEADERS[0],
     }
 
@@ -115,6 +120,7 @@ async def async_register_panel(hass: HomeAssistant) -> None:
 def async_register_commands(hass: HomeAssistant) -> None:
     """The panel's WebSocket commands."""
     websocket_api.async_register_command(hass, _ws_settings)
+    websocket_api.async_register_command(hass, _ws_subscribe_settings)
     websocket_api.async_register_command(hass, _ws_update_settings)
 
 
@@ -122,6 +128,18 @@ def async_register_commands(hass: HomeAssistant) -> None:
 @callback
 def _ws_settings(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
     connection.send_result(msg["id"], {"settings": settings(_entry(hass))})
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/subscribe_settings"})
+@callback
+def _ws_subscribe_settings(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+    @callback
+    def send() -> None:
+        connection.send_message(websocket_api.event_message(msg["id"], {"settings": settings(_entry(hass))}))
+
+    connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, SIGNAL_SETTINGS, send)
+    connection.send_result(msg["id"])
+    send()
 
 
 @websocket_api.websocket_command(
@@ -132,6 +150,7 @@ def _ws_settings(hass: HomeAssistant, connection: websocket_api.ActiveConnection
         vol.Optional(CONF_MAINTENANCE_ENTITIES): [str],
         vol.Optional(CONF_LOW_RANGE): vol.All(int, vol.Range(min=0, max=2000)),
         vol.Optional(CONF_LOCATION_ADMINS_ONLY): bool,
+        vol.Optional(CONF_TRIPS_ADMINS_ONLY): bool,
         vol.Optional(CONF_PHONE_HEADER): vol.In(PHONE_HEADERS),
     }
 )
@@ -150,6 +169,7 @@ def _ws_update_settings(hass: HomeAssistant, connection: websocket_api.ActiveCon
         CONF_MAINTENANCE_ENTITIES,
         CONF_LOW_RANGE,
         CONF_LOCATION_ADMINS_ONLY,
+        CONF_TRIPS_ADMINS_ONLY,
         CONF_PHONE_HEADER,
     ):
         if key in msg:

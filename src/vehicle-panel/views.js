@@ -14,15 +14,16 @@ export const VP_ICON_CAR = '<svg viewBox="0 0 24 24" fill="none" stroke="current
 export const vpPct = (n) => Math.max(0, Math.min(100, n));
 export const vpBar = (pct, color, extra = "") => `<div class="bar ${extra}"><i style="width:${vpPct(pct).toFixed(1)}%;background:${color}"></i></div>`;
 
-/** A chart of bars (values may be null): the last bar in the accent, the highest in amber when it stands out. */
-export const vpChart = (values, labels) => {
+/** A chart of bars (values may be null): the last bar in the accent, the highest in amber when it stands out.
+ * `ghost`: the last bar only stands in for a value not shown, dashed. */
+export const vpChart = (values, labels, ghost = false) => {
   const known = values.filter((v) => v != null);
   const max = Math.max(...known, 0) || 1;
   const peak = values.indexOf(Math.max(...known));
   const bars = values
     .map((v, i) => {
       if (v == null) return '<div class="none" style="height:3px"></div>';
-      const cls = i === values.length - 1 ? "now" : i === peak && v > max * 0.98 && values.length > 2 ? "peak" : "";
+      const cls = i === values.length - 1 ? (ghost ? "ghost" : "now") : i === peak && v > max * 0.98 && values.length > 2 ? "peak" : "";
       return `<div class="${cls}" style="height:${Math.max(3, (v / max) * 100).toFixed(1)}%"></div>`;
     })
     .join("");
@@ -59,7 +60,7 @@ const vpChips = (ctx, v) => {
   if (locked != null) chips.push(`<span class="chip ${locked ? "ok" : "warn"}">${vpEsc(t(locked ? "locked" : "unlocked"))}</span>`);
   const card = vpCard(hass, v);
   if (vpDriving(hass, v))
-    chips.push(`<span class="chip info"><span class="pulse"></span>${vpEsc(t("driving"))}${card?.trip?.distance != null ? ` · ${vpFmt(card.trip.distance, lang)} km` : ""}</span>`);
+    chips.push(`<span class="chip info"><span class="pulse"></span>${vpEsc(t("driving"))}${card?.trip?.distance != null && !ctx.hideTrips ? ` · ${vpFmt(card.trip.distance, lang)} km` : ""}</span>`);
   const where = vpWhere(hass, v);
   const last = hass.states[v.ent.location_last_activity]?.state || hass.states[v.ent.location]?.last_updated;
   if (where) chips.push(`<span class="chip">${vpEsc([where.home ? t("at_home") : where.zone || t("away"), last ? vpRelative(last, lang, ctx.now) : ""].filter(Boolean).join(" · "))}</span>`);
@@ -182,8 +183,10 @@ export const vpTripRow = (ctx, trip, withCar) => {
   return `<div class="item ${trip.live ? "info" : ""}">${withCar ? '<span class="dot"></span>' : ""}<span class="txt">${withCar ? `<b>${vpEsc(trip.vehicle.name)}</b> · ` : ""}<b>${vpEsc(when)}</b> · ${vpFmt(trip.distance, lang, trip.distance < 10 ? 1 : 0)} km<span class="sub">${vpEsc(sub)}</span></span><b>${trip.live || trip.cost == null ? "—" : vpEsc(vpMoney(ctx, trip.cost, 2, currency))}</b></div>`;
 };
 
-/** The last 7 days of every car (distance, spending, average) and the last trips. */
+/** The last 7 days of every car (distance, spending, average) and the last trips: nothing when the trips are hidden,
+ * a week of one trip telling that trip. */
 const vpWeekCard = (ctx) => {
+  if (ctx.hideTrips) return "";
   const { t, lang } = ctx;
   const week = vpWeek(ctx.hass, ctx.vehicles, ctx.now);
   const trips = vpAllTrips(ctx.hass, ctx.vehicles).slice(0, 4);
@@ -266,7 +269,8 @@ export const vpSettingsTab = (ctx) => {
     <div class="c"><div class="h"><b>${vpEsc(t("settings_general"))}</b></div><div class="form">
       <label class="f">${vpEsc(t("s_low_range"))}<input type="number" min="0" max="2000" data-g="low_range" value="${vpEsc(ctx.settings.low_range)}"></label>
       <label class="f">${vpEsc(t("phone_header"))}<select data-g="phone_header">${["normal", "tall"].map((k) => `<option value="${k}"${k === (ctx.settings.phone_header || "normal") ? " selected" : ""}>${vpEsc(t(`phone_${k}`))}</option>`).join("")}</select></label>
-      <label class="check"><input type="checkbox" data-g="location_admins_only" ${ctx.settings.location_admins_only ? "checked" : ""}><span>${vpEsc(t("s_location_admins"))}<small>${vpEsc(t("s_location_admins_hint"))}</small></span></label></div>
+      <label class="check"><input type="checkbox" data-g="location_admins_only" ${ctx.settings.location_admins_only ? "checked" : ""}><span>${vpEsc(t("s_location_admins"))}<small>${vpEsc(t("s_location_admins_hint"))}</small></span></label>
+      <label class="check"><input type="checkbox" data-g="trips_admins_only" ${ctx.settings.trips_admins_only ? "checked" : ""}><span>${vpEsc(t("s_trips_admins"))}<small>${vpEsc(t("s_trips_admins_hint"))}</small></span></label></div>
       <div class="note">${vpEsc(t("pick_vehicles"))}</div>
       <div class="acts"><button class="btn accent" data-save>${vpEsc(ctx.saveState ? t(ctx.saveState) : t("save"))}</button></div></div>`;
 };
