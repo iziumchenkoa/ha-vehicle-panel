@@ -134,14 +134,14 @@ export const VP_COUNTRIES = {
   MC: { name: "Monaco", flag: ["h", "#ce1126", "#ffffff"] },
   MD: { name: "Moldova", flag: ["v", "#0046ae", "#ffd200", "#cc092f"] },
   SRB: { name: "Србија", flag: ["h", "#c6363c", "#0c4076", "#ffffff"] },
-  NMK: { name: "Северна Македонија", flag: ["h", "#d20000", "#ffe600"] },
+  NMK: { name: "Северна Македонија" },
   AL: { name: "Shqipëria" },
   BIH: { name: "Bosna i Hercegovina" },
   MNE: { name: "Crna Gora" },
   RUS: { name: "Россия", flag: ["h", "#ffffff", "#0039a6", "#d52b1e"] },
   BY: { name: "Беларусь", flag: ["h", "#c8313e", "#4aa657"] },
   TR: { name: "Türkiye" },
-  GE: { name: "საქართველო", flag: ["cross", "#ffffff", "#ff0000"] },
+  GE: { name: "საქართველო" },
   AM: { name: "Հայաստան", flag: ["h", "#d90012", "#0033a0", "#f2a800"] },
   AZ: { name: "Azərbaycan", flag: ["h", "#00b5e2", "#ef3340", "#509e2f"] },
   AND: { name: "Andorra", flag: ["v", "#10069f", "#fedf00", "#d50032"] },
@@ -150,6 +150,9 @@ export const VP_COUNTRIES = {
   UK: { name: "United Kingdom" },
 };
 
+// The country of a plate: France when none is picked, or one that is not in the list.
+export const vpPlateCountry = (country) => (Object.hasOwn(VP_COUNTRIES, country) ? country : "F");
+
 // [code, name] pairs for the country selector, sorted by name; France is the one when none is picked.
 export const VP_COUNTRY_OPTIONS = Object.keys(VP_COUNTRIES)
   .filter((code) => code !== "F")
@@ -157,8 +160,8 @@ export const VP_COUNTRY_OPTIONS = Object.keys(VP_COUNTRIES)
   .sort((a, b) => a[1].localeCompare(b[1]));
 
 // A small national flag, drawn in the euroband where the stars would be: equal horizontal
-// ("h") or vertical ("v") stripes, a Nordic cross ("nordic", off-centre) or a centred
-// cross ("cross").
+// ("h") or vertical ("v") stripes, a Nordic cross ("nordic", off-centre) or the Swiss
+// cross ("cross", centred, its arms short of the edges).
 export function vpFlagSwatch(spec, x, y, w, h) {
   if (!spec?.length) return "";
   const kind = spec[0], cols = spec.slice(1);
@@ -171,13 +174,17 @@ export function vpFlagSwatch(spec, x, y, w, h) {
     const n = cols.length, sw = w / n;
     return frame(cols.map((c, i) => `<rect x="${(x + i * sw).toFixed(2)}" y="${y}" width="${(sw + 0.4).toFixed(2)}" height="${h}" fill="${c}"/>`).join(""));
   }
-  if (kind === "nordic" || kind === "cross") {
-    const field = cols[0], a = cols[1], b = cols[2];
-    const t = h * (kind === "cross" ? 0.26 : 0.22), cx = kind === "cross" ? x + w / 2 : x + w * 0.38, cy = y + h / 2;
-    const bar = (col, th) => `<rect x="${x}" y="${(cy - th / 2).toFixed(2)}" width="${w}" height="${th.toFixed(2)}" fill="${col}"/><rect x="${(cx - th / 2).toFixed(2)}" y="${y}" width="${th.toFixed(2)}" height="${h}" fill="${col}"/>`;
-    let o = `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${field}"/>` + bar(a, t);
-    if (b) o += bar(b, t * 0.45);
-    return frame(o);
+  const [field, a, b] = cols, cy = y + h / 2;
+  const rect = (cx, rw, rh, col) => `<rect x="${(cx - rw / 2).toFixed(2)}" y="${(cy - rh / 2).toFixed(2)}" width="${rw.toFixed(2)}" height="${rh.toFixed(2)}" fill="${col}"/>`;
+  const ground = rect(x + w / 2, w, h, field);
+  if (kind === "cross") {
+    // 20/32 of the height long, 6/32 wide
+    const cx = x + w / 2, l = h * 0.625, t = h * 0.1875;
+    return frame(ground + rect(cx, l, t, a) + rect(cx, t, l, a));
+  }
+  if (kind === "nordic") {
+    const bar = (col, t) => rect(x + w / 2, w, t, col) + rect(x + w * 0.38, t, h, col);
+    return frame(ground + bar(a, h * 0.22) + bar(b, h * 0.1));
   }
   return "";
 }
@@ -187,7 +194,7 @@ export function vpFlagSwatch(spec, x, y, w, h) {
 // edges (spacing 0), characters ≈ 76 mm high with ≥ 5 mm clearance to bands/edges.
 export function vpPlateSvg(plate, dept, country, ev) {
   const blue = '#003da5', yellow = '#ffd200';
-  const code = country && VP_COUNTRIES[country] ? country : 'F';
+  const code = vpPlateCountry(country);
   const c = VP_COUNTRIES[code];
   const isFR = code === 'F';
   // Ukraine writes the registration of an electric car in green.
@@ -243,5 +250,5 @@ export function vpPlateFormat(text) {
 // any other registration, or one of another country, is shown as typed (in capitals).
 export function vpPlateOption(text, country) {
   const t = String(text == null ? '' : text).trim().toUpperCase();
-  return t ? ((!country || country === 'F') && vpPlateFormat(t) || t) : null;
+  return t ? (vpPlateCountry(country) === 'F' && vpPlateFormat(t) || t) : null;
 }

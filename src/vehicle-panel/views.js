@@ -6,7 +6,7 @@ import { vpEsc, vpFmt, vpKm, vpName, vpNum, vpRelative, vpState } from "./core.j
 import { vpVehiclePicture } from "./catalogue.js";
 import { vpLevel, vpLocked, vpRange, vpStatus, vpWhere } from "./model.js";
 import { vpAllTrips, vpBest, vpCanDone, vpCard, vpCarFuel, vpCheapestFor, vpChecks, vpDirections, vpDriving, vpFuelData, vpUsesEnergy, vpWeek } from "./rich.js";
-import { vpPlateSvg, VP_COUNTRIES, VP_COUNTRY_OPTIONS } from "./plate.js";
+import { vpPlateCountry, vpPlateSvg, VP_COUNTRIES, VP_COUNTRY_OPTIONS } from "./plate.js";
 import { vpTileScene } from "./scene.js";
 
 export const VP_ICON_CAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 16v-4l2-5h14l2 5v4Z"/><circle cx="7" cy="16" r="2"/><circle cx="17" cy="16" r="2"/></svg>';
@@ -261,16 +261,18 @@ export const vpSettingsTab = (ctx) => {
     `<details class="sgroup" name="${vpEsc(ctx.uid)}-sg"><summary><b>${vpEsc(title)}</b><span>${vpEsc(sum.filter(Boolean).join(" · "))}</span></summary><div class="form">${fields.join("")}</div></details>`;
   const card = (v) => {
     const c = v.cfg;
+    const french = vpPlateCountry(c.plate_country) === "F";
     const unit = (key, u) => (c[key] != null && c[key] !== "" ? `${vpFmt(Number(c[key]), ctx.lang, 1)} ${u}` : "");
     const nameOf = (id) => hass.states[id]?.attributes?.friendly_name || hass.devices?.[id]?.name_by_user || hass.devices?.[id]?.name || "";
     return `<div class="c" data-vehicle="${vpEsc(v.id)}">
       ${v.missing ? `<div class="h"><b>${vpEsc(v.id)}</b></div><div class="note">${vpEsc(t("vehicle_missing"))}</div>` : `<vehicle-panel-picture data-vehicle="${vpEsc(v.id)}"></vehicle-panel-picture>`}
       <div>${[
-        group(t("sg_identity"), [v.plate || c.plate, c.plate_department], [
+        group(t("sg_identity"), [v.plate || c.plate, french ? c.plate_department : c.plate_country], [
           field(v, "name", "s_name", "text"),
           field(v, "plate", "s_plate", "text", 'maxlength="12" autocapitalize="characters"'),
           select(v, "plate_country", "s_plate_country", VP_COUNTRY_OPTIONS, VP_COUNTRIES.F.name),
-          field(v, "plate_department", "s_plate_department", "text", 'maxlength="3" autocapitalize="characters"'),
+          // Only France has a department band
+          french ? field(v, "plate_department", "s_plate_department", "text", 'maxlength="3" autocapitalize="characters"') : "",
           // Only Ukraine writes the registration of an electric car in green
           c.plate_country === "UA" ? check(v, "plate_ev", "s_plate_ev") : "",
         ]),
