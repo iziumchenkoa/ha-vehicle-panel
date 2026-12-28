@@ -3,7 +3,7 @@ import { vpMonthly } from "../src/vehicle-panel/rich.js";
 // The sidebar panel: languages, what it finds of each vehicle, what the tabs compute and the HTML they draw.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { devices, entities, equipment, history, legacy, NOW, settings, states, stats } from "../scripts/mock-states.mjs";
 import { element, lib } from "./load.mjs";
 
@@ -11,6 +11,9 @@ const i18n = new URL("../custom_components/vehicle_panel/frontend/i18n/", import
 const placeholders = (s) => (String(s).match(/\{\w+\}/g) || []).sort();
 const hass = (extra = {}) => ({ states, devices, entities, language: "en", ...extra });
 const vehicle = (id, h = hass()) => lib.vpVehicle(h, settings.vehicles.find((v) => v.device_id === id));
+
+// The drawings that could not be loaded are not asked again once the tests are over
+after(() => lib.vpDrawings.clear());
 
 test("every language file has one string per English key, with its placeholders", () => {
   const files = readdirSync(i18n).map((f) => f.replace(/\.json$/, ""));
@@ -134,6 +137,25 @@ test("the plate: the device's name when it is a French plate, else the one typed
   assert.ok(svg.includes(">35<") && svg.includes('fill="#000"'), "Brittany's flag");
   assert.ok(!lib.vpPlateSvg('<b>"x', "<i>").includes("<b>"));
   assert.ok(!lib.vpPlateSvg("AB-123-CD").includes("textLength=\"32\""));
+});
+
+test("the plate of another country: its band, no department, the text as typed and centred, green for an electric Ukrainian car", () => {
+  const plate = (cfg) => lib.vpVehicle(hass(), { device_id: "captur", ...cfg }).plate;
+  assert.equal(plate({ plate: "ab 123 cd", plate_country: "I" }), "AB 123 CD");
+  assert.equal(plate({ plate: "ab 123 cd", plate_country: "F" }), "AB-123-CD");
+  assert.equal(lib.vpPlateSvg("AB-123-CD", "35", "F"), lib.vpPlateSvg("AB-123-CD", "35"));
+  assert.equal(lib.vpPlateSvg("AB-123-CD", "35", "??"), lib.vpPlateSvg("AB-123-CD", "35"));
+  assert.ok(lib.vpPlateSvg("AB-123-CD", "35").includes('x="260"'));
+  const stars = (svg) => (svg.match(/<polygon/g) || []).length;
+  const italy = lib.vpPlateSvg("AB 123 CD", "35", "I");
+  assert.ok(italy.includes(">I<") && italy.includes('x="282.5"') && !italy.includes(">35<"));
+  assert.equal(stars(italy), 12);
+  const ukraine = lib.vpPlateSvg("AA 1234 BB", "", "UA", "1");
+  assert.ok(ukraine.includes("#0057b7") && ukraine.includes("#008a3e"));
+  assert.equal(stars(ukraine), 0);
+  assert.ok(!lib.vpPlateSvg("AA 1234 BB", "", "UA").includes("#008a3e"));
+  assert.ok(!italy.includes("#008a3e") && !lib.vpPlateSvg("AB 123 CD", "", "I", "1").includes("#008a3e"), "green in Ukraine only");
+  assert.ok(lib.vpPlateSvg("34 ABC 123", "", "TR").includes(">TR<"));
 });
 
 test("each car's fuel and the entities of a fuel (SP95 is not SP95-E10)", () => {
@@ -754,4 +776,113 @@ test("the maps: a trackpad pinch zooms around the pointer and leaves the plain w
   heard.gesturechange(event({ scale: 8 }));
   heard.gestureend(event());
   assert.deepEqual(calls, ["start", ["end", 14]]);
+});
+
+test("2.7: a vehicle's picture is its integration's until another one is chosen", () => {
+  const h = hass();
+  const of = (cfg) => lib.vpVehiclePicture(h, lib.vpVehicle(h, { device_id: "espace", ...cfg }));
+  assert.equal(of({}), h.states["sensor.espace_picture"].attributes.entity_picture);
+  assert.equal(of({ car: "renault-clio" }), `${lib.VP_CATALOGUE}cars/renault-clio.svg`);
+  assert.equal(of({ car: "renault-clio", image: "/local/a.png" }), "/local/a.png");
+  assert.equal(of({ car: "../x" }), of({}), "only a plain id");
+  assert.equal(lib.vpPaint("#1E3F6D"), "1e3f6d");
+  assert.equal(lib.vpPaint('red"'), null);
+});
+
+test("2.7: a repainted drawing is fetched once; without internet access the integration's picture comes back", async () => {
+  const h = hass();
+  const saved = [globalThis.fetch, URL.createObjectURL];
+  const asked = [];
+  const of = (cfg) => lib.vpVehiclePicture(h, lib.vpVehicle(h, { device_id: "espace", ...cfg }));
+  const settle = () => new Promise((resolve) => { setImmediate(resolve); });
+  try {
+    URL.createObjectURL = () => "blob:car";
+    globalThis.fetch = async (url) => { asked.push(url); return { ok: true, text: async () => '<svg data-paint="a1a5ab"/>' }; };
+    assert.equal(of({ car: "renault-clio", paint: "#ff0000" }), null);
+    of({ car: "renault-clio", paint: "#ff0000" });
+    await settle();
+    assert.equal(of({ car: "renault-clio", paint: "#ff0000" }), "blob:car");
+    assert.equal(asked.length, 1);
+    globalThis.fetch = async () => { throw new Error("offline"); };
+    assert.equal(of({ car: "renault-zoe", paint: "#ff0000" }), null);
+    await settle();
+    assert.equal(of({ car: "renault-zoe", paint: "#ff0000" }), of({}));
+  } finally {
+    [globalThis.fetch, URL.createObjectURL] = saved;
+    lib.vpDrawings.clear();
+  }
+});
+
+test("2.7.1: the integration's picture stays while a drawing is asked again, and a drawing in its own paint falls back too", async () => {
+  const h = hass();
+  const saved = [globalThis.fetch, URL.createObjectURL, globalThis.setTimeout, globalThis.Image];
+  const later = [];
+  let online = false;
+  let drawn = 0;
+  const listener = () => { drawn += 1; };
+  const of = (cfg) => lib.vpVehiclePicture(h, lib.vpVehicle(h, { device_id: "espace", ...cfg }));
+  const settle = () => new Promise((resolve) => { setImmediate(resolve); });
+  try {
+    lib.vpDrawingListeners.add(listener);
+    URL.createObjectURL = () => "blob:car";
+    globalThis.setTimeout = (fn, ms) => later.push({ fn, ms });
+    globalThis.fetch = async () => { if (!online) throw new Error("offline"); return { ok: true, text: async () => '<svg data-paint="a1a5ab"/>' }; };
+    globalThis.Image = class { set src(url) { (online ? Promise.resolve(url) : Promise.reject(new Error("offline"))).then(() => this.onload(), () => this.onerror()); } };
+    const own = { car: "renault-clio" };
+    const file = of(own);
+    assert.equal(lib.vpCarFailed("/local/car.png"), false);
+    assert.equal(lib.vpCarFailed(file), true);
+    assert.equal(lib.vpCarFailed(file), true, "shown at several places, asked once");
+    for (const cfg of [own, { car: "renault-clio", paint: "#ff0000" }]) {
+      of(cfg);
+      await settle();
+      const before = drawn;
+      for (const ms of [2000, 5000]) {
+        assert.equal(later.length, 1);
+        const retry = later.pop();
+        assert.equal(retry.ms, ms);
+        retry.fn();
+        assert.equal(of(cfg), of({}), "no empty place while it is asked again");
+        await settle();
+      }
+      assert.equal(drawn, before, "nothing changed: not drawn again");
+      online = true;
+      later.pop().fn();
+      await settle();
+      assert.equal(drawn, before + 1);
+      assert.equal(of(cfg), cfg.paint ? "blob:car" : file);
+      online = false;
+    }
+  } finally {
+    [globalThis.fetch, URL.createObjectURL, globalThis.setTimeout, globalThis.Image] = saved;
+    lib.vpDrawingListeners.delete(listener);
+    lib.vpDrawings.clear();
+  }
+});
+
+test("2.7: the drawing's tones follow the paint", () => {
+  assert.equal(lib.vpInPaint('<svg data-paint="646464" data-tones="1,0 0.5,0"><a b="#646464" c="#323232" d="#707070"/></svg>', "c80000"),
+    '<svg data-paint="646464" data-tones="1,0 0.5,0"><a b="#c80000" c="#640000" d="#707070"/></svg>');
+});
+
+test("2.7: the Settings tab shows one vehicle at a time; a picture is saved with the rest, and can be removed", async () => {
+  const sent = [];
+  const cars = { ...settings, vehicles: settings.vehicles.map((v) => ({ ...v, image: "/local/old.png" })) };
+  const p = panelFor(hass({ user: { is_admin: true }, callWS: async (m) => { sent.push(m); return { ok: true, settings: cars }; } }), cars);
+  p.attachShadow({ mode: "open" });
+  assert.match(p._body(p._ctx(), "settings"), /<vehicle-panel-picture data-vehicle="espace">/);
+  p._settingsOf = "captur";
+  const html = p._body(p._ctx(), "settings");
+  assert.match(html, /<vehicle-panel-picture data-vehicle="captur">/);
+  assert.doesNotMatch(html, /data-g="low_range"/);
+  p._settingsOf = "general";
+  assert.match(p._body(p._ctx(), "settings"), /data-g="low_range"/);
+  p._onPicture("captur", { car: "renault-captur", paint: "#be1f2c" });
+  p._onPicture("espace", {});
+  p._historyAt = Date.now();
+  await p._save();
+  const [espace, captur] = sent.find((m) => m.type === "vehicle_panel/update_settings").vehicles;
+  assert.ok(!("image" in espace) && !("car" in espace));
+  assert.deepEqual([captur.car, captur.paint, captur.image], ["renault-captur", "#be1f2c", undefined]);
+  assert.equal(captur.plate, "ft208qm");
 });

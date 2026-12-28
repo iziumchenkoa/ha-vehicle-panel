@@ -134,30 +134,31 @@ export const VP_COUNTRIES = {
   MC: { name: "Monaco", flag: ["h", "#ce1126", "#ffffff"] },
   MD: { name: "Moldova", flag: ["v", "#0046ae", "#ffd200", "#cc092f"] },
   SRB: { name: "Србија", flag: ["h", "#c6363c", "#0c4076", "#ffffff"] },
-  MK: { name: "Македонија", flag: ["h", "#d20000", "#ffe600"] },
-  AL: { name: "Shqipëria", flag: ["h", "#e41e20"] },
-  BIH: { name: "Bosna i Hercegovina", flag: ["h", "#002395"] },
-  MNE: { name: "Crna Gora", flag: ["h", "#c40308"] },
+  NMK: { name: "Северна Македонија", flag: ["h", "#d20000", "#ffe600"] },
+  AL: { name: "Shqipëria" },
+  BIH: { name: "Bosna i Hercegovina" },
+  MNE: { name: "Crna Gora" },
   RUS: { name: "Россия", flag: ["h", "#ffffff", "#0039a6", "#d52b1e"] },
   BY: { name: "Беларусь", flag: ["h", "#c8313e", "#4aa657"] },
-  TR: { name: "Türkiye", flag: ["h", "#e30a17"] },
+  TR: { name: "Türkiye" },
   GE: { name: "საქართველო", flag: ["cross", "#ffffff", "#ff0000"] },
   AM: { name: "Հայաստան", flag: ["h", "#d90012", "#0033a0", "#f2a800"] },
   AZ: { name: "Azərbaycan", flag: ["h", "#00b5e2", "#ef3340", "#509e2f"] },
   AND: { name: "Andorra", flag: ["v", "#10069f", "#fedf00", "#d50032"] },
   FL: { name: "Liechtenstein", flag: ["h", "#002b7f", "#cf142b"] },
   RSM: { name: "San Marino", flag: ["h", "#ffffff", "#5eb6e4"] },
-  GB: { name: "United Kingdom" },
+  UK: { name: "United Kingdom" },
 };
 
-// [code, name] pairs for the country selector, sorted by name.
+// [code, name] pairs for the country selector, sorted by name; France is the one when none is picked.
 export const VP_COUNTRY_OPTIONS = Object.keys(VP_COUNTRIES)
+  .filter((code) => code !== "F")
   .map((code) => [code, VP_COUNTRIES[code].name])
   .sort((a, b) => a[1].localeCompare(b[1]));
 
 // A small national flag, drawn in the euroband where the stars would be: equal horizontal
 // ("h") or vertical ("v") stripes, a Nordic cross ("nordic", off-centre) or a centred
-// cross ("cross"). One colour means a plain field (a flag whose arms are not reproduced).
+// cross ("cross").
 export function vpFlagSwatch(spec, x, y, w, h) {
   if (!spec?.length) return "";
   const kind = spec[0], cols = spec.slice(1);
@@ -186,11 +187,13 @@ export function vpFlagSwatch(spec, x, y, w, h) {
 // edges (spacing 0), characters ≈ 76 mm high with ≥ 5 mm clearance to bands/edges.
 export function vpPlateSvg(plate, dept, country, ev) {
   const blue = '#003da5', yellow = '#ffd200';
-  // Electric vehicle: Ukraine (and some others) draw the registration in green; off, it stays black.
-  const ink = ev ? '#008a3e' : '#111';
   const code = country && VP_COUNTRIES[country] ? country : 'F';
   const c = VP_COUNTRIES[code];
   const isFR = code === 'F';
+  // Ukraine writes the registration of an electric car in green.
+  const ink = ev && code === 'UA' ? '#008a3e' : '#111';
+  // The middle of the white area: up to the territorial band in France, to the edge elsewhere.
+  const middle = isFR ? 260 : 282.5;
   // Left band emblem: the euro ring of 12 stars for an EU country, else its national flag.
   let emblem = '';
   if (c.eu) {
@@ -224,8 +227,8 @@ export function vpPlateSvg(plate, dept, country, ev) {
     codeText +
     // Territorial band: 45 × 100, flush with the usable area (right edge). France only.
     (isFR ? '<path d="M470 5 H511 a4 4 0 0 1 4 4 V101 a4 4 0 0 1 -4 4 H470 Z" fill="' + blue + '"/>' : '') + right +
-    // Registration: ≈ 76 mm cap height, centred between the bands (50 → 470) with ≥ 5 mm clearance.
-    '<text x="260" y="93" text-anchor="middle" fill="' + ink + '" font-size="107" font-weight="700"' +
+    // Registration: ≈ 76 mm cap height, centred between the bands (50 → 470, or 515 without the right one) with ≥ 5 mm clearance.
+    '<text x="' + middle + '" y="93" text-anchor="middle" fill="' + ink + '" font-size="107" font-weight="700"' +
     ' font-family="\'Roboto Condensed\',\'Arial Narrow\',\'DIN Condensed\',Arial,sans-serif" textLength="' + Math.min(400, Math.max(1, String(plate).length) * 57) + '" lengthAdjust="spacingAndGlyphs">' + vpEsc(plate) + '</text>' +
     '</svg>';
 }
@@ -237,8 +240,8 @@ export function vpPlateFormat(text) {
 }
 
 // The plate option, typed by hand for an integration that does not give it: a French SIV plate gets its dashes,
-// any other registration is shown as typed (in capitals).
-export function vpPlateOption(text) {
+// any other registration, or one of another country, is shown as typed (in capitals).
+export function vpPlateOption(text, country) {
   const t = String(text == null ? '' : text).trim().toUpperCase();
-  return t ? (vpPlateFormat(t) || t) : null;
+  return t ? ((!country || country === 'F') && vpPlateFormat(t) || t) : null;
 }

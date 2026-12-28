@@ -1,10 +1,22 @@
 # Changelog
 
+## 2.8.0 - 2026-12-28
+
+### Features
+- **Country on the plate**, a setting per vehicle: the plate is drawn with that country's band, the euroband (12 stars and the country code) for an EU country, else its flag where it is stripes or a cross, or the code alone. France stays the default and keeps its department band: existing plates are unchanged.
+- **Electric vehicle**, a setting per vehicle with a Ukrainian plate: the registration is drawn in green (off by default).
+
+## 2.7.1 - 2026-12-28
+
+### Fixes
+- **Pictures**: when jsDelivr does not answer, the integration's picture stays shown while a car of the catalogue is asked again, instead of blinking with the generic car; a car in its own paint falls back to it too.
+- **Settings**: the car picked in the catalogue stays in sight, and "Close" works at the first click after an address is typed. The catalogue is changed in place instead of drawn again.
+
 ## 2.7.0 - 2026-12-28
 
 ### Features
-- Add a **Country on the plate** setting per vehicle: the plate is drawn with that country's band — the euroband (a ring of 12 stars and the country code) for an EU country, or a national band (a simple flag where it is stripes or a cross, else the code alone) for the others. France stays the default and keeps its department band, so existing plates are unchanged.
-- Add an **Electric vehicle** setting per vehicle: the registration is drawn in green, as on Ukrainian EV plates (off by default).
+- **Catalogue of 456 cars** from 38 brands, in their factory paints or any other colour, for a vehicle's picture. The drawings are served by jsDelivr and loaded only when a car is chosen; without a choice nothing changes, the integration's picture is still shown. Your own picture can be sent to Home Assistant too.
+- **Settings tab reworked** for several vehicles: the list of the vehicles on the left, the one picked beside it with its picture and its settings in folded groups, the general settings apart. Same settings, nothing to set again.
 
 ## 2.6.1 - 2026-12-27
 
