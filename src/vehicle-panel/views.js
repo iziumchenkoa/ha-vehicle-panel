@@ -6,7 +6,7 @@ import { vpEsc, vpFmt, vpKm, vpName, vpNum, vpRelative, vpState } from "./core.j
 import { vpPictureUrl } from "./discovery.js";
 import { vpLevel, vpLocked, vpRange, vpStatus, vpWhere } from "./model.js";
 import { vpAllTrips, vpBest, vpCanDone, vpCard, vpCarFuel, vpCheapestFor, vpChecks, vpDirections, vpDriving, vpFuelData, vpUsesEnergy, vpWeek } from "./rich.js";
-import { vpPlateSvg } from "./plate.js";
+import { vpPlateSvg, VP_COUNTRY_OPTIONS } from "./plate.js";
 import { vpTileScene } from "./scene.js";
 
 export const VP_ICON_CAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 16v-4l2-5h14l2 5v4Z"/><circle cx="7" cy="16" r="2"/><circle cx="17" cy="16" r="2"/></svg>';
@@ -112,7 +112,7 @@ export const vpVehicleTile = (ctx, v) => {
   acts.push(...vpExtras(ctx,v));
   return `<div class="c veh" data-vehicle="${vpEsc(v.id)}">
     <div class="scene ${ctx.night ? "night" : ""}">${vpTileScene(vpPictureUrl(hass, v.picture), `${ctx.uid}-${vpEsc(v.id)}`)}</div>
-    <div class="vrow">${vpLogo(hass,v)}<div class="n" ${vpGesture(v)}>${vpEsc(v.name)}</div>${v.plate ? vpPlateSvg(v.plate, v.cfg.plate_department) : ""}</div>
+    <div class="vrow">${vpLogo(hass,v)}<div class="n" ${vpGesture(v)}>${vpEsc(v.name)}</div>${v.plate ? vpPlateSvg(v.plate, v.cfg.plate_department, v.cfg.plate_country, v.cfg.plate_ev) : ""}</div>
     <div class="vbody">
       ${v.cfg.style === "compact" ? "" : vpChips(ctx, v)}
       ${range != null ? `<div class="r" style="justify-content:flex-start;align-items:baseline;gap:6px"><span class="big">${vpFmt(range, lang)}</span><span class="m">${vpEsc(t("range"))}</span></div>` : ""}
@@ -238,6 +238,7 @@ export const vpSettingsTab = (ctx) => {
   const field = (v, key, label, type = "number", extra = "") =>
     `<label class="f">${vpEsc(t(label))}<input type="${type}" ${type === "number" ? 'min="0" inputmode="decimal"' : ""} ${extra} data-v="${vpEsc(v.id)}" data-k="${key}" value="${vpEsc(v.cfg[key] ?? "")}"></label>`;
   const select = (v, key, label, list) => `<label class="f">${vpEsc(t(label))}<select data-v="${vpEsc(v.id)}" data-k="${key}">${vpOptions(list, v.cfg[key], t("s_auto"))}</select></label>`;
+  const check = (v, key, label) => `<label class="cb"><input type="checkbox" data-v="${vpEsc(v.id)}" data-k="${key}"${v.cfg[key] ? " checked" : ""}><span>${vpEsc(t(label))}</span></label>`;
   // A home charger: a device with an entity of an EV charger integration, or any device with a charging sensor
   const chargers = devicesOf((e) => /charg|wallbox|easee|zaptec|ocpp|go_e|tesla_wall|ohme|myenergi|alfen|peblar/.test(`${e.platform} ${e.translation_key || ""}`));
   const choices = (domain, dc) => Object.entries(hass.states)
@@ -246,7 +247,7 @@ export const vpSettingsTab = (ctx) => {
   const forms = ctx.vehicles
     .map(
       (v) => `<div class="c"><div class="h"><b>${vpEsc(v.missing ? v.id : v.name)}</b><span>${vpEsc(v.model || "")}</span></div><div class="form">
-      ${field(v, "name", "s_name", "text")}${field(v, "plate", "s_plate", "text", 'maxlength="12" autocapitalize="characters"')}${field(v, "plate_department", "s_plate_department", "text", 'maxlength="3" autocapitalize="characters"')}
+      ${field(v, "name", "s_name", "text")}${field(v, "plate", "s_plate", "text", 'maxlength="12" autocapitalize="characters"')}${field(v, "plate_department", "s_plate_department", "text", 'maxlength="3" autocapitalize="characters"')}${select(v, "plate_country", "s_plate_country", VP_COUNTRY_OPTIONS)}${check(v, "plate_ev", "s_plate_ev")}
       ${field(v, "lease_km", "s_lease_km")}${field(v, "lease_months", "s_lease_months")}
       ${field(v, "lease_start", "s_lease_start", "date")}
       ${field(v, "lease_start_km", "s_lease_start_km")}${field(v, "extra_km_price", "s_extra_km", "number", 'step="0.01"')}${field(v, "tank_l", "s_tank")}

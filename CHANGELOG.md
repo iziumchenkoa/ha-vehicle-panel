@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.7.0 - 2026-12-28
+
+### Features
+- Add a **Country on the plate** setting per vehicle: the plate is drawn with that country's band — the euroband (a ring of 12 stars and the country code) for an EU country, or a national band (a simple flag where it is stripes or a cross, else the code alone) for the others. France stays the default and keeps its department band, so existing plates are unchanged.
+- Add an **Electric vehicle** setting per vehicle: the registration is drawn in green, as on Ukrainian EV plates (off by default).
+
 ## 2.6.1 - 2026-12-27
 
 ### Fixes
